@@ -16,6 +16,14 @@
   Tag antippen → ToDos dieses Tages. Was du dann unten eintippst, landet automatisch an diesem Tag.
   Wiederkehrende ToDos erscheinen blass auch an ihren künftigen Terminen. Monat wechseln mit ‹ › oder durch Wischen.
 - **Gruppen-Leiste** zum Filtern; ⇅ zum Sortieren (Priorität, Termin, Neueste, A–Z, Gruppe); 🔍 Suche.
+- **📅 Termine & 🏖️ Urlaube**: Im Kalender einen Tag antippen → **＋ Neu** → ToDo, Termin oder Urlaub.
+  Oder im Menü ☰ → „Neuer Termin" / „Neuer Urlaub".
+  - Termin: Uhrzeit von–bis (oder ganztägig), Ort, Notizen, Erinnerung, Wiederholung (z. B. jährlich für Geburtstage).
+  - Urlaub: Zeitraum von–bis; die App zählt die Arbeitstage (Mo–Fr ohne Feiertage) – praktisch für den Urlaubsantrag.
+  - Termine erscheinen auch unter „Heute" und „Anstehend" (nächste 90 Tage).
+- **🎉 Feiertage Berlin** (rot im Kalender) rechnet die App selbst aus – für jedes Jahr, auch offline.
+- **🏫 Schulferien Berlin** (orange hinterlegt): eingebaut bis Anfang 2029. Mit Internet holt die App sich
+  alle 7 Tage automatisch neue Daten (Quelle: OpenHolidays API). Beides lässt sich im Menü ein-/ausschalten.
 - **☰ Menü**: Gruppen verwalten (Name, Symbol, Farbe, Reihenfolge), Benachrichtigungen, Sicherung speichern und wiederherstellen.
 
 ## Wichtig zu Erinnerungen (Web-App)

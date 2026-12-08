@@ -9,12 +9,12 @@ const DB_NAME = 'todos-db';
 let db;
 function openDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const d = req.result;
-      d.createObjectStore('todos', { keyPath: 'id' });
-      d.createObjectStore('groups', { keyPath: 'id' });
-      d.createObjectStore('photos', { keyPath: 'id' });
+      for (const s of ['todos', 'groups', 'photos', 'events']) {
+        if (!d.objectStoreNames.contains(s)) d.createObjectStore(s, { keyPath: 'id' });
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
@@ -41,8 +41,9 @@ const dbClear = store => tx(store, 'readwrite', s => s.clear());
 // ---------- Zustand ----------
 let todos = [];
 let groups = [];
+let events = [];   // Termine & Urlaube
 const settings = Object.assign(
-  { view: 'all', sort: 'priority', group: '', lastBackup: 0, backupHint: 0 },
+  { view: 'all', sort: 'priority', group: '', lastBackup: 0, backupHint: 0, showHolidays: true, showSchool: true },
   JSON.parse(localStorage.getItem('todo-settings') || '{}')
 );
 const saveSettings = () => localStorage.setItem('todo-settings', JSON.stringify(settings));
@@ -200,6 +201,7 @@ function normalize(t) {
 async function load() {
   db = await openDB();
   todos = (await dbAll('todos')).map(normalize);
+  events = (await dbAll('events')).map(normalizeEvent);
   groups = await dbAll('groups');
   if (!groups.length && !localStorage.getItem('todo-initialized')) {
     const defaults = [
@@ -288,12 +290,26 @@ function render() {
     list.sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
     sections.push({ title: '', items: list });
   } else if (settings.view === 'today') {
+    const info = dayInfoLines(today);
+    if (info) el.appendChild(info);
+    sections.push({ title: 'Termine heute', items: eventsOn(today) });
     sections.push({ title: 'Überfällig', cls: 'overdue', items: list.filter(t => t.due < today).sort(cmp) });
-    sections.push({ title: 'Heute', items: list.filter(t => t.due === today).sort(cmp) });
+    sections.push({ title: 'ToDos heute', items: list.filter(t => t.due === today).sort(cmp) });
   } else if (settings.view === 'upcoming') {
     const byDay = {};
     list.forEach(t => (byDay[t.due] ||= []).push(t));
-    Object.keys(byDay).sort().forEach(d => sections.push({ title: dateLabel(d), items: byDay[d].sort(cmp) }));
+    Object.keys(byDay).forEach(d => byDay[d].sort(cmp));
+    // Termine & Urlaube der nächsten 90 Tage (nach Beginn-Datum)
+    const evEnd = addDays(today, 90);
+    for (const ev of filteredEvents()) {
+      for (const o of eventOccurrences(ev, addDays(today, 1), evEnd)) {
+        if (o.start > today) (byDay[o.start] ||= []).unshift(o);
+      }
+    }
+    Object.keys(byDay).sort().forEach(d => {
+      const extra = [holidayOn(d) && '🎉 ' + holidayOn(d)].filter(Boolean).join(' ');
+      sections.push({ title: dateLabel(d) + (extra ? ' · ' + extra : ''), items: byDay[d] });
+    });
   } else if (settings.sort === 'group' && !settings.group) {
     const byG = {};
     list.forEach(t => (byG[groupById(t.groupId) ? t.groupId : ''] ||= []).push(t));
@@ -314,9 +330,322 @@ function render() {
       h.textContent = `${s.title} (${s.items.length})`;
       el.appendChild(h);
     }
-    s.items.forEach(t => el.appendChild(renderItem(t)));
+    s.items.forEach(t => el.appendChild(t.ev ? renderEvent(t) : renderItem(t)));
+  }
+  const shown = sections.reduce((n, s) => n + s.items.length, 0);
+  $('empty').classList.toggle('hidden', shown > 0);
+}
+
+// ---------- Feiertage Berlin (werden berechnet, gehen für jedes Jahr) ----------
+function easterSunday(y) {
+  const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4;
+  const f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4;
+  const l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const month = Math.floor((h + l - 7 * m + 114) / 31), day = ((h + l - 7 * m + 114) % 31) + 1;
+  return dateStr(new Date(y, month - 1, day));
+}
+const holidayCache = {};
+function holidaysOf(y) {
+  if (holidayCache[y]) return holidayCache[y];
+  const e = easterSunday(y);
+  const h = {};
+  const add = (d, n) => { h[d] = h[d] ? h[d] + ' / ' + n : n; };
+  add(`${y}-01-01`, 'Neujahr');
+  if (y >= 2019) add(`${y}-03-08`, 'Internationaler Frauentag');
+  add(addDays(e, -2), 'Karfreitag');
+  add(addDays(e, 1), 'Ostermontag');
+  add(`${y}-05-01`, 'Tag der Arbeit');
+  if (y === 2020 || y === 2025) add(`${y}-05-08`, 'Tag der Befreiung');
+  add(addDays(e, 39), 'Christi Himmelfahrt');
+  add(addDays(e, 50), 'Pfingstmontag');
+  add(`${y}-10-03`, 'Tag der Deutschen Einheit');
+  add(`${y}-12-25`, '1. Weihnachtsfeiertag');
+  add(`${y}-12-26`, '2. Weihnachtsfeiertag');
+  return (holidayCache[y] = h);
+}
+const holidayOn = ds => settings.showHolidays ? holidaysOf(+ds.slice(0, 4))[ds] || null : null;
+
+// ---------- Schulferien Berlin ----------
+// Eingebaute Daten (Quelle: OpenHolidays API, Stand 12/2026). Online wird alle 7 Tage aktualisiert.
+const SCHOOL_BUILTIN = [
+  ['2025-02-03', '2025-02-08', 'Winterferien'], ['2025-04-14', '2025-04-25', 'Osterferien'],
+  ['2025-05-02', '2025-05-02', 'Unterrichtsfreier Tag'], ['2025-05-30', '2025-05-30', 'Unterrichtsfreier Tag'],
+  ['2025-06-10', '2025-06-10', 'Pfingstferien'], ['2025-07-24', '2025-09-06', 'Sommerferien'],
+  ['2025-10-20', '2025-11-01', 'Herbstferien'], ['2025-12-22', '2026-01-02', 'Weihnachtsferien'],
+  ['2026-02-02', '2026-02-07', 'Winterferien'], ['2026-03-30', '2026-04-10', 'Osterferien'],
+  ['2026-05-15', '2026-05-15', 'Unterrichtsfreier Tag'], ['2026-05-26', '2026-05-26', 'Pfingstferien'],
+  ['2026-07-09', '2026-08-22', 'Sommerferien'], ['2026-10-19', '2026-10-31', 'Herbstferien'],
+  ['2026-12-23', '2027-01-02', 'Weihnachtsferien'],
+  ['2027-02-01', '2027-02-06', 'Winterferien'], ['2027-03-22', '2027-04-02', 'Osterferien'],
+  ['2027-05-07', '2027-05-07', 'Unterrichtsfreier Tag'], ['2027-05-18', '2027-05-19', 'Pfingstferien'],
+  ['2027-07-01', '2027-08-14', 'Sommerferien'], ['2027-10-11', '2027-10-23', 'Herbstferien'],
+  ['2027-12-22', '2027-12-31', 'Weihnachtsferien'],
+  ['2028-01-31', '2028-02-05', 'Winterferien'], ['2028-04-10', '2028-04-22', 'Osterferien'],
+  ['2028-05-26', '2028-05-26', 'Unterrichtsfreier Tag'], ['2028-06-01', '2028-06-02', 'Pfingstferien'],
+  ['2028-07-01', '2028-08-12', 'Sommerferien'], ['2028-10-02', '2028-10-14', 'Herbstferien'],
+  ['2028-12-22', '2029-01-02', 'Weihnachtsferien']
+].map(([start, end, name]) => ({ start, end, name }));
+
+let school = (() => {
+  try {
+    const c = JSON.parse(localStorage.getItem('school-holidays') || 'null');
+    if (c && Array.isArray(c.items) && c.items.length) return c;
+  } catch {}
+  return { fetched: 0, items: SCHOOL_BUILTIN };
+})();
+const schoolOn = ds => settings.showSchool ? school.items.find(s => s.start <= ds && s.end >= ds) || null : null;
+
+async function updateSchoolHolidays(force) {
+  const WEEK = 7 * 86400000;
+  if (!force && Date.now() - school.fetched < WEEK) return false;
+  if (!navigator.onLine) { if (force) toast('Keine Internetverbindung.'); return false; }
+  const y = new Date().getFullYear();
+  const from = `${y - 1}-01-01`, to = `${y + 1}-12-31`;   // 3 Jahre je Abruf
+  const url = `https://openholidaysapi.org/SchoolHolidays?countryIsoCode=DE&subdivisionCode=DE-BE&languageIsoCode=DE&validFrom=${from}&validTo=${to}`;
+  const url2 = `https://openholidaysapi.org/SchoolHolidays?countryIsoCode=DE&subdivisionCode=DE-BE&languageIsoCode=DE&validFrom=${y + 2}-01-01&validTo=${y + 2}-12-31`;
+  try {
+    const conv = list => list.map(h => ({ start: h.startDate, end: h.endDate, name: (h.name?.find(n => n.language === 'DE') || h.name?.[0])?.text || 'Ferien' }));
+    const r1 = await fetch(url, { headers: { accept: 'application/json' } });
+    if (!r1.ok) throw new Error(r1.status);
+    let fresh = conv(await r1.json());
+    let to2 = to;
+    try {
+      const r2 = await fetch(url2, { headers: { accept: 'application/json' } });
+      if (r2.ok) { fresh = fresh.concat(conv(await r2.json())); to2 = `${y + 2}-12-31`; }
+    } catch {}
+    if (!fresh.length) throw new Error('leer');
+    // Alte Einträge im abgerufenen Zeitraum ersetzen, ältere/spätere behalten
+    const keep = school.items.filter(s => s.start < from || s.start > to2);
+    const items = keep.concat(fresh).sort((a, b) => a.start.localeCompare(b.start));
+    school = { fetched: Date.now(), items };
+    localStorage.setItem('school-holidays', JSON.stringify(school));
+    if (force) toast('Schulferien aktualisiert ✓');
+    return true;
+  } catch {
+    if (force) toast('Schulferien konnten nicht geladen werden. Die eingebauten Daten bleiben aktiv.');
+    return false;
   }
 }
+function updateSchoolState() {
+  const last = school.items[school.items.length - 1];
+  $('schoolState').textContent = `Schulferien bekannt bis ${last ? fmtDate(last.end) : '–'}` +
+    (school.fetched ? ` · zuletzt aktualisiert ${new Date(school.fetched).toLocaleDateString('de-DE')}` : ' · eingebaute Daten');
+}
+const fmtDate = s => { const d = parseDate(s); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.${d.getFullYear()}`; };
+const fmtShort = s => { const d = parseDate(s); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`; };
+
+// ---------- Termine & Urlaube ----------
+const EVENT_COLORS = { termin: '#9333ea', urlaub: '#0891b2' };
+function normalizeEvent(e) {
+  const ev = Object.assign({ type: 'termin', title: '', start: todayStr(), end: null, allDay: false, time: null, endTime: null,
+    location: '', notes: '', remind: -1, repeat: '', notifiedFor: 0, createdAt: Date.now() }, e);
+  if (!ev.end || ev.end < ev.start) ev.end = ev.start;
+  if (ev.type === 'urlaub') ev.allDay = true;
+  return ev;
+}
+const daysBetween = (a, b) => Math.round((parseDate(b) - parseDate(a)) / 86400000);
+
+// Alle Vorkommen eines Termins, die den Zeitraum [from, to] berühren
+function eventOccurrences(ev, from, to) {
+  const len = daysBetween(ev.start, ev.end);
+  const out = [];
+  let s = ev.start, guard = 0;
+  if (ev.repeat && addDays(s, len) < from) {
+    // schnell vorspulen (große Abstände)
+    while (addDays(s, len) < from && guard++ < 3000) s = nextDate(s, ev.repeat);
+  }
+  guard = 0;
+  while (s <= to && guard++ < 500) {
+    const e = addDays(s, len);
+    if (e >= from) out.push({ ev, start: s, end: e });
+    if (!ev.repeat) break;
+    s = nextDate(s, ev.repeat);
+  }
+  return out;
+}
+function eventsOn(ds, list = filteredEvents()) {
+  const out = [];
+  for (const ev of list) out.push(...eventOccurrences(ev, ds, ds));
+  return out.sort((a, b) => (b.ev.type === 'urlaub') - (a.ev.type === 'urlaub') || (a.ev.allDay ? '00' : a.ev.time || '00').localeCompare(b.ev.allDay ? '00' : b.ev.time || '00'));
+}
+function filteredEvents() {
+  if (settings.group) return [];            // Gruppen-Filter gilt nur für ToDos
+  const q = $('searchInput').value.trim().toLowerCase();
+  if (!q) return events;
+  return events.filter(e => (e.title + ' ' + e.notes + ' ' + e.location).toLowerCase().includes(q));
+}
+function occStartMs(o) {
+  const d = parseDate(o.start);
+  const [h, m] = (o.ev.allDay ? '09:00' : o.ev.time || '09:00').split(':').map(Number);
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+}
+function occEndMs(o) {
+  const d = parseDate(o.end);
+  if (o.ev.allDay || !(o.ev.endTime || o.ev.time)) { d.setHours(23, 59, 0, 0); return d.getTime(); }
+  const [h, m] = (o.ev.endTime || o.ev.time).split(':').map(Number);
+  d.setHours(h, m, 0, 0);
+  return d.getTime();
+}
+function eventTimeLabel(o) {
+  const ev = o.ev;
+  const multi = o.start !== o.end;
+  if (ev.allDay) return multi ? `${fmtShort(o.start)} – ${fmtShort(o.end)} (${daysBetween(o.start, o.end) + 1} Tage)` : 'ganztägig';
+  const t = ev.time ? ev.time + (ev.endTime ? '–' + ev.endTime : ' Uhr') : '';
+  return multi ? `${fmtShort(o.start)} ${ev.time || ''} – ${fmtShort(o.end)} ${ev.endTime || ''}` : t;
+}
+function renderEvent(o) {
+  const ev = o.ev;
+  const div = document.createElement('div');
+  div.className = `item event ${ev.type}`;
+  div.style.borderLeftColor = EVENT_COLORS[ev.type];
+  const meta = [`<span class="badge">🕒 ${esc(eventTimeLabel(o))}</span>`];
+  if (ev.location) meta.push(`<span class="badge">📍 ${esc(ev.location)}</span>`);
+  if (ev.repeat) meta.push(`<span class="badge">🔁 ${REPEAT_NAMES[ev.repeat]}</span>`);
+  if (ev.remind >= 0) meta.push('<span class="badge">🔔</span>');
+  div.innerHTML = `
+    <div class="ev-icon">${ev.type === 'urlaub' ? '🏖️' : '📅'}</div>
+    <div class="item-body">
+      <div class="item-title">${esc(ev.title)}</div>
+      ${ev.notes ? `<div class="item-notes">${esc(ev.notes)}</div>` : ''}
+      <div class="item-meta">${meta.join('')}</div>
+    </div>`;
+  div.addEventListener('click', () => openEventEditor(ev.id));
+  return div;
+}
+function dayInfoLines(ds) {
+  const wrap = document.createElement('div');
+  wrap.className = 'day-info';
+  const h = holidayOn(ds);
+  if (h) wrap.innerHTML += `<div class="info-line holiday">🎉 Feiertag: ${esc(h)}</div>`;
+  const s = schoolOn(ds);
+  if (s) wrap.innerHTML += `<div class="info-line school">🏫 ${esc(s.name)}${s.start !== s.end ? ` (${fmtShort(s.start)} – ${fmtShort(s.end)})` : ''}</div>`;
+  return wrap.children.length ? wrap : null;
+}
+
+// Editor für Termine/Urlaube
+let evDraft = null, evIsNew = false;
+function openEventEditor(id, type = 'termin', presetDate) {
+  const ev = id ? events.find(e => e.id === id) : null;
+  if (id && !ev) return;
+  evIsNew = !ev;
+  const d = presetDate || (settings.view === 'calendar' ? calSel : todayStr());
+  evDraft = ev ? structuredClone(ev) : normalizeEvent({ id: uid(), type, start: d, end: type === 'urlaub' ? addDays(d, 6) : d,
+    allDay: type === 'urlaub', time: type === 'urlaub' ? null : '10:00', endTime: type === 'urlaub' ? null : '11:00',
+    remind: type === 'urlaub' ? 1440 : 60 });
+  $('eTitle').value = evDraft.title;
+  $('eAllDay').checked = evDraft.allDay;
+  $('eStart').value = evDraft.start;
+  $('eEnd').value = evDraft.end;
+  $('eStartTime').value = evDraft.time || '';
+  $('eEndTime').value = evDraft.endTime || '';
+  $('eLocation').value = evDraft.location;
+  $('eNotes').value = evDraft.notes;
+  $('eRemind').value = String(evDraft.remind);
+  $('eRepeat').value = evDraft.repeat;
+  $('btnEventDelete').classList.toggle('hidden', evIsNew);
+  updateEventForm();
+  $('eventSheet').onclose = () => { evDraft = null; };
+  openSheet($('eventSheet'));
+  if (evIsNew) setTimeout(() => $('eTitle').focus(), 250);
+}
+function updateEventForm() {
+  const t = evDraft.type;
+  document.querySelectorAll('#eType button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+  $('eventSheetTitle').textContent = (evIsNew ? 'Neuer ' : '') + (t === 'urlaub' ? 'Urlaub' : 'Termin');
+  $('eTitle').placeholder = t === 'urlaub' ? 'z. B. Sommerurlaub Ostsee' : 'z. B. Zahnarzt';
+  $('eAllDayRow').classList.toggle('hidden', t === 'urlaub');
+  const allDay = t === 'urlaub' || $('eAllDay').checked;
+  document.querySelectorAll('.e-time').forEach(i => i.classList.toggle('hidden', allDay));
+  const s = $('eStart').value, e = $('eEnd').value;
+  if (s && e && e >= s) {
+    const n = daysBetween(s, e) + 1;
+    let txt = n > 1 ? `${n} Tage` : '';
+    if (t === 'urlaub' && n > 0) {
+      // Arbeitstage (Mo–Fr ohne Feiertage) zählen – praktisch für Urlaubsanträge
+      let work = 0;
+      for (let d = s; d <= e; d = addDays(d, 1)) {
+        const wd = parseDate(d).getDay();
+        if (wd !== 0 && wd !== 6 && !holidaysOf(+d.slice(0, 4))[d]) work++;
+      }
+      txt = `${n} Tage · davon ${work} Arbeitstage (Mo–Fr ohne Feiertage)`;
+    }
+    $('eDuration').textContent = txt;
+  } else $('eDuration').textContent = e && s && e < s ? '⚠ Ende liegt vor dem Beginn' : '';
+}
+$('eType').addEventListener('click', e => {
+  const b = e.target.closest('[data-t]');
+  if (!b || !evDraft) return;
+  evDraft.type = b.dataset.t;
+  updateEventForm();
+});
+['eAllDay', 'eStart', 'eEnd'].forEach(id => $(id).addEventListener('change', () => {
+  if (id === 'eStart' && ($('eEnd').value < $('eStart').value || !$('eEnd').value)) $('eEnd').value = $('eStart').value;
+  updateEventForm();
+}));
+$('eStartTime').addEventListener('change', () => {
+  // Endzeit automatisch 1 Stunde später, wenn leer oder davor
+  const st = $('eStartTime').value;
+  if (!st) return;
+  if (!$('eEndTime').value || ($('eEnd').value === $('eStart').value && $('eEndTime').value <= st)) {
+    const [h, m] = st.split(':').map(Number);
+    $('eEndTime').value = `${pad(Math.min(23, h + 1))}:${pad(m)}`;
+  }
+});
+$('btnEventSave').addEventListener('click', async () => {
+  const title = $('eTitle').value.trim();
+  if (!title) { $('eTitle').focus(); toast('Bitte einen Titel eingeben'); return; }
+  if (!$('eStart').value) { toast('Bitte ein Datum wählen'); return; }
+  const ev = evDraft;
+  ev.title = title;
+  ev.allDay = ev.type === 'urlaub' || $('eAllDay').checked;
+  ev.start = $('eStart').value;
+  ev.end = $('eEnd').value && $('eEnd').value >= ev.start ? $('eEnd').value : ev.start;
+  ev.time = ev.allDay ? null : ($('eStartTime').value || null);
+  ev.endTime = ev.allDay ? null : ($('eEndTime').value || null);
+  ev.location = $('eLocation').value.trim();
+  ev.notes = $('eNotes').value.trim();
+  const old = events.find(e => e.id === ev.id);
+  const newRemind = +$('eRemind').value;
+  if (!old || old.start !== ev.start || old.time !== ev.time || old.remind !== newRemind || old.repeat !== $('eRepeat').value) ev.notifiedFor = 0;
+  ev.remind = newRemind;
+  ev.repeat = $('eRepeat').value;
+  const saved = normalizeEvent(structuredClone(ev));
+  if (old) Object.assign(old, saved); else events.push(saved);
+  await dbPut('events', saved);
+  if (saved.remind >= 0) askNotificationPermission();
+  closeSheet();
+  render();
+  checkReminders();
+  toast(`${saved.type === 'urlaub' ? 'Urlaub' : 'Termin'} gespeichert ✓`);
+});
+$('btnEventDelete').addEventListener('click', async () => {
+  if (!evDraft) return;
+  const ev = events.find(e => e.id === evDraft.id);
+  closeSheet();
+  if (!ev) return;
+  events = events.filter(e => e !== ev);
+  await dbDel('events', ev.id);
+  render();
+  toast(`${ev.type === 'urlaub' ? 'Urlaub' : 'Termin'} gelöscht`, 'Rückgängig', async () => {
+    events.push(ev); await dbPut('events', ev); render();
+  });
+});
+
+// Auswahl „Was anlegen?"
+let chooserDate = null;
+function openAddChooser(ds) {
+  chooserDate = ds;
+  $('addChooserTitle').textContent = `Neu für ${dateLabel(ds)}`;
+  openSheet($('addChooser'));
+}
+$('addChooser').addEventListener('click', e => {
+  const b = e.target.closest('[data-add]');
+  if (!b) return;
+  const kind = b.dataset.add, ds = chooserDate;
+  closeSheet().then(() => kind === 'todo' ? openEditor(null, ds) : openEventEditor(null, kind, ds));
+});
 
 // ---------- Kalender ----------
 const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
@@ -354,6 +683,13 @@ function renderCalendar(el, list) {
       (byDay[d] ||= []).push({ t, projected: d !== t.due });
     }
   }
+  // Termine/Urlaube je Tag
+  const evByDay = {};
+  for (const ev of filteredEvents()) {
+    for (const o of eventOccurrences(ev, from, to)) {
+      for (let d = o.start < from ? from : o.start; d <= o.end && d <= to; d = addDays(d, 1)) (evByDay[d] ||= []).push(o);
+    }
+  }
 
   const cal = document.createElement('div');
   cal.className = 'cal';
@@ -370,19 +706,28 @@ function renderCalendar(el, list) {
     const ds = addDays(from, i);
     const d = parseDate(ds);
     const entries = byDay[ds] || [];
+    const evs = evByDay[ds] || [];
     const late = ds < today && entries.some(e => !e.t.done && !e.projected);
+    const hol = holidayOn(ds);
     const cls = ['cal-day',
       ds.slice(0, 7) !== calMonth ? 'other' : '',
       d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : '',
-      ds === today ? 'today' : '', ds === calSel ? 'sel' : '', late ? 'late' : ''].join(' ');
-    const dots = entries.slice(0, 4).map(e => {
-      const g = groupById(e.t.groupId);
-      const color = e.t.priority === 3 ? 'var(--p3)' : g ? g.color : 'var(--muted)';
-      return `<i style="background:${color}" class="${e.t.done || e.projected ? 'faded' : ''}"></i>`;
-    }).join('') + (entries.length > 4 ? `<em class="more">+${entries.length - 4}</em>` : '');
-    html += `<button class="${cls}" data-day="${ds}"><span class="num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
+      ds === today ? 'today' : '', ds === calSel ? 'sel' : '', late ? 'late' : '',
+      hol ? 'holiday' : '', schoolOn(ds) ? 'school' : '', evs.some(o => o.ev.type === 'urlaub') ? 'vacation' : ''].join(' ');
+    const marks = [
+      ...evs.filter(o => o.ev.type === 'termin').map(o => `<i class="ev" style="background:${EVENT_COLORS.termin}"></i>`),
+      ...entries.map(e => {
+        const g = groupById(e.t.groupId);
+        const color = e.t.priority === 3 ? 'var(--p3)' : g ? g.color : 'var(--muted)';
+        return `<i style="background:${color}" class="${e.t.done || e.projected ? 'faded' : ''}"></i>`;
+      })];
+    const dots = marks.slice(0, 4).join('') + (marks.length > 4 ? `<em class="more">+${marks.length - 4}</em>` : '');
+    html += `<button class="${cls}" data-day="${ds}" ${hol ? `title="${esc(hol)}"` : ''}><span class="num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
   }
-  html += '</div>';
+  html += '</div><div class="cal-legend">';
+  if (settings.showHolidays) html += '<span><b style="background:var(--p3)"></b>Feiertag</span>';
+  if (settings.showSchool) html += '<span><b style="background:rgba(245,158,11,.45)"></b>Schulferien</span>';
+  html += `<span><b style="background:rgba(8,145,178,.55)"></b>Urlaub</span><span><b style="background:${EVENT_COLORS.termin};width:8px;height:8px"></b>Termin</span></div>`;
   cal.innerHTML = html;
   el.appendChild(cal);
 
@@ -392,15 +737,20 @@ function renderCalendar(el, list) {
   const dayEntries = (byDay[calSel] || occurrencesForDay(list, calSel))
     .sort((a, b) => a.t.done - b.t.done || (a.t.time || '99').localeCompare(b.t.time || '99') || b.t.priority - a.t.priority);
   const sd = parseDate(calSel);
-  head.innerHTML = `<div class="section-title">${dateLabel(calSel)}${dayDiff(calSel) >= -1 && dayDiff(calSel) <= 2 ? ` · ${WD_SHORT[sd.getDay()]}, ${pad(sd.getDate())}.${pad(sd.getMonth() + 1)}.` : ''} (${dayEntries.length})</div>
-    <button class="small-btn" id="btnAddForDay">＋ ToDo</button>`;
+  const dayEvents = eventsOn(calSel);
+  head.innerHTML = `<div class="section-title">${dateLabel(calSel)}${dayDiff(calSel) >= -1 && dayDiff(calSel) <= 2 ? ` · ${WD_SHORT[sd.getDay()]}, ${pad(sd.getDate())}.${pad(sd.getMonth() + 1)}.` : ''} (${dayEntries.length + dayEvents.length})</div>
+    <button class="small-btn" id="btnAddForDay">＋ Neu</button>`;
   el.appendChild(head);
-  head.querySelector('#btnAddForDay').addEventListener('click', () => openEditor(null, calSel));
+  head.querySelector('#btnAddForDay').addEventListener('click', () => openAddChooser(calSel));
 
-  if (!dayEntries.length) {
+  const info = dayInfoLines(calSel);
+  if (info) el.appendChild(info);
+  dayEvents.forEach(o => el.appendChild(renderEvent(o)));
+
+  if (!dayEntries.length && !dayEvents.length) {
     const p = document.createElement('div');
     p.className = 'day-empty';
-    p.textContent = 'Keine ToDos an diesem Tag. Unten eintippen, um eins für diesen Tag anzulegen.';
+    p.textContent = 'Nichts eingetragen. Unten ein ToDo eintippen oder mit „＋ Neu" einen Termin oder Urlaub anlegen.';
     el.appendChild(p);
   }
   for (const e of dayEntries) {
@@ -604,12 +954,17 @@ function hideTopSheet() {
   if (el.onclose) { const f = el.onclose; el.onclose = null; f(); }
   if (!sheetStack.length) $('sheetBackdrop').classList.add('hidden');
 }
+let popWaiters = [];
 function closeSheet() {
-  if (sheetStack.length) history.back();
+  if (!sheetStack.length) return Promise.resolve();
+  const p = new Promise(r => popWaiters.push(r));
+  history.back();
+  return p;
 }
 window.addEventListener('popstate', () => {
   if (!$('viewer').classList.contains('hidden')) { $('viewer').classList.add('hidden'); return; }
   if (sheetStack.length) hideTopSheet();
+  popWaiters.splice(0).forEach(r => r());
 });
 $('sheetBackdrop').addEventListener('click', closeSheet);
 document.querySelectorAll('[data-close]').forEach(b => b.addEventListener('click', closeSheet));
@@ -867,7 +1222,28 @@ async function checkReminders() {
     if (document.visibilityState === 'visible') banner(`🔔 ${t.title} – ${body}`, t.id);
     if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
   }
-  if (due.length) render();
+  // Termine & Urlaube
+  let evFired = 0;
+  for (const ev of events) {
+    if (ev.remind < 0) continue;
+    for (const o of eventOccurrences(ev, addDays(todayStr(), -2), addDays(todayStr(), 8))) {
+      const rt = occStartMs(o) - ev.remind * 60000;
+      // nur einmal je Vorkommen, und nicht mehr, wenn der Termin schon vorbei ist
+      if (rt > now || rt <= (ev.notifiedFor || 0) || occEndMs(o) < now) continue;
+      ev.notifiedFor = rt;
+      await dbPut('events', ev);
+      evFired++;
+      const when = o.start === todayStr() ? 'Heute' : dateLabel(o.start);
+      const body = ev.type === 'urlaub'
+        ? `Urlaub ab ${when} (${fmtShort(o.start)} – ${fmtShort(o.end)})`
+        : `${when}${ev.allDay ? ' (ganztägig)' : ev.time ? ' um ' + ev.time : ''}${ev.location ? ' · ' + ev.location : ''}`;
+      const icon = ev.type === 'urlaub' ? '🏖️ ' : '📅 ';
+      showNotification(icon + ev.title, body, 'ev-' + ev.id);
+      if (document.visibilityState === 'visible') banner(`${icon}${ev.title} – ${body}`);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    }
+  }
+  if (due.length || evFired) render();
 }
 
 // ---------- Toast ----------
@@ -894,7 +1270,7 @@ const blobToDataURL = b => new Promise(r => { const fr = new FileReader(); fr.on
 async function exportData() {
   const photos = [];
   for (const p of await dbAll('photos')) photos.push({ id: p.id, data: await blobToDataURL(p.blob) });
-  const data = { app: 'meine-todos', version: 1, exportedAt: new Date().toISOString(), groups, todos, photos };
+  const data = { app: 'meine-todos', version: 2, exportedAt: new Date().toISOString(), groups, todos, events, photos };
   const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
   const name = `ToDos_Sicherung_${todayStr()}.json`;
   const file = new File([blob], name, { type: 'application/json' });
@@ -917,8 +1293,10 @@ async function importData(file) {
   let data;
   try { data = JSON.parse(await file.text()); } catch { alert('Diese Datei ist keine gültige Sicherung.'); return; }
   if (data.app !== 'meine-todos' || !Array.isArray(data.todos)) { alert('Diese Datei ist keine Sicherung dieser App.'); return; }
-  if (!confirm(`Sicherung vom ${new Date(data.exportedAt).toLocaleString('de-DE')} wiederherstellen?\n\n${data.todos.length} ToDos, ${data.groups.length} Gruppen, ${data.photos.length} Fotos.\n\nACHTUNG: Die aktuellen Daten werden dabei ersetzt.`)) return;
-  await dbClear('todos'); await dbClear('groups'); await dbClear('photos');
+  const evs = Array.isArray(data.events) ? data.events : [];
+  if (!confirm(`Sicherung vom ${new Date(data.exportedAt).toLocaleString('de-DE')} wiederherstellen?\n\n${data.todos.length} ToDos, ${evs.length} Termine/Urlaube, ${data.groups.length} Gruppen, ${data.photos.length} Fotos.\n\nACHTUNG: Die aktuellen Daten werden dabei ersetzt.`)) return;
+  await dbClear('todos'); await dbClear('groups'); await dbClear('photos'); await dbClear('events');
+  for (const e of evs) await dbPut('events', normalizeEvent(e));
   urlCache.forEach(u => URL.revokeObjectURL(u)); urlCache.clear();
   for (const p of data.photos) {
     const blob = await (await fetch(p.data)).blob();
@@ -1012,9 +1390,21 @@ $('sortOptions').addEventListener('click', e => {
 });
 
 $('btnMenu').addEventListener('click', () => {
-  renderGroupList(); updateNotifState(); updateBackupInfo();
+  renderGroupList(); updateNotifState(); updateBackupInfo(); updateSchoolState();
+  $('optHolidays').checked = settings.showHolidays;
+  $('optSchool').checked = settings.showSchool;
   openSheet($('menuSheet'));
 });
+$('optHolidays').addEventListener('change', e => { settings.showHolidays = e.target.checked; saveSettings(); render(); });
+$('optSchool').addEventListener('change', e => { settings.showSchool = e.target.checked; saveSettings(); render(); });
+$('btnSchoolUpdate').addEventListener('click', async () => {
+  $('btnSchoolUpdate').textContent = '↻ Lade …';
+  await updateSchoolHolidays(true);
+  $('btnSchoolUpdate').textContent = '↻ Schulferien jetzt aktualisieren';
+  updateSchoolState(); render();
+});
+$('btnNewEvent').addEventListener('click', () => closeSheet().then(() => openEventEditor(null, 'termin', todayStr())));
+$('btnNewVacation').addEventListener('click', () => closeSheet().then(() => openEventEditor(null, 'urlaub', todayStr())));
 $('btnNewGroup').addEventListener('click', () => openGroupEditor(null));
 $('btnNotif').addEventListener('click', askNotificationPermission);
 $('btnTestNotif').addEventListener('click', async () => {
@@ -1101,4 +1491,5 @@ navigator.serviceWorker?.addEventListener('message', e => {
     if (document.visibilityState === 'visible') { checkReminders(); if (!sheetStack.length) render(); }
   });
   maybeBackupHint();
+  if (await updateSchoolHolidays(false)) render();
 })();

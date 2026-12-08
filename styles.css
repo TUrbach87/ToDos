@@ -125,7 +125,11 @@ h1 { font-size: 26px; margin: 4px 0; }
 .cal-day.other { opacity: .35; }
 .cal-day.weekend .num { color: var(--muted); }
 .cal-day.today .num { background: var(--accent); color: #fff; font-weight: 700; }
-.cal-day.sel { background: var(--accent-soft); }
+.cal-day.school { background: rgba(245, 158, 11, .16); }
+.cal-day.vacation { background: rgba(8, 145, 178, .28); }
+.cal-day.holiday .num { color: var(--p3); font-weight: 800; }
+.cal-day.today.holiday .num { color: #fff; background: var(--p3); }
+.cal-day.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .cal-day.sel .num { font-weight: 700; }
 .cal-dots { display: flex; gap: 2px; height: 7px; align-items: center; }
 .cal-dots i { width: 6px; height: 6px; border-radius: 50%; display: block; }
@@ -135,7 +139,22 @@ h1 { font-size: 26px; margin: 4px 0; }
 .day-head { display: flex; justify-content: space-between; align-items: center; margin: 16px 4px 8px; }
 .day-head .section-title { margin: 0; }
 .day-empty { text-align: center; color: var(--muted); font-size: 14px; padding: 18px 8px; }
-.item.projected { opacity: .6; border-style: dashed; }
+.item.projected { opacity: .6; border-left-style: dashed; }
+.cal-dots i.ev { border-radius: 2px; width: 7px; }
+.cal-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: var(--muted); padding: 8px 6px 0; }
+.cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.cal-legend b { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
+.day-info { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
+.info-line { border-radius: 12px; padding: 9px 12px; font-size: 14px; font-weight: 600; }
+.info-line.holiday { background: rgba(220, 38, 38, .12); color: var(--p3); }
+.info-line.school { background: rgba(245, 158, 11, .16); color: #b45309; }
+@media (prefers-color-scheme: dark) { .info-line.school { color: #fbbf24; } }
+.item.event .ev-icon { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; font-size: 18px; }
+.item.event.urlaub { background: rgba(8, 145, 178, .12); }
+.check-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; font-size: 16px; }
+.check-row input { width: 22px; height: 22px; accent-color: var(--accent); flex-shrink: 0; }
+#eType button.active[data-t="termin"] { color: #9333ea; }
+#eType button.active[data-t="urlaub"] { color: #0891b2; }
 
 /* Leer */
 .empty { text-align: center; color: var(--muted); margin-top: 18vh; }

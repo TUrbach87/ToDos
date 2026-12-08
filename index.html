@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.2">
+<link rel="stylesheet" href="styles.css?v=1.3">
 </head>
 <body>
 <header class="topbar">
@@ -131,6 +131,85 @@
   </div>
 </section>
 
+<!-- Termin/Urlaub-Dialog -->
+<section class="sheet hidden" id="eventSheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <button class="text-btn" data-close>Abbrechen</button>
+    <strong id="eventSheetTitle">Termin</strong>
+    <button class="text-btn primary" id="btnEventSave">Speichern</button>
+  </div>
+  <div class="sheet-body">
+    <div class="seg" id="eType">
+      <button type="button" data-t="termin">📅 Termin</button>
+      <button type="button" data-t="urlaub">🏖️ Urlaub</button>
+    </div>
+    <input id="eTitle" class="f-title" type="text" placeholder="Titel (z. B. Zahnarzt)" style="margin-top:10px">
+
+    <label class="check-row" id="eAllDayRow"><input type="checkbox" id="eAllDay"> Ganztägig</label>
+
+    <label class="field-label">Beginn</label>
+    <div class="row">
+      <input id="eStart" type="date">
+      <input id="eStartTime" type="time" class="e-time">
+    </div>
+    <label class="field-label">Ende</label>
+    <div class="row">
+      <input id="eEnd" type="date">
+      <input id="eEndTime" type="time" class="e-time">
+    </div>
+    <p class="muted" id="eDuration"></p>
+
+    <div id="eLocationWrap">
+      <label class="field-label">Ort</label>
+      <input id="eLocation" type="text" placeholder="Ort (optional)">
+    </div>
+
+    <label class="field-label">Notizen</label>
+    <textarea id="eNotes" rows="2" placeholder="Notizen …"></textarea>
+
+    <label class="field-label">Erinnerung</label>
+    <select id="eRemind">
+      <option value="-1">Keine Erinnerung</option>
+      <option value="0">Zum Beginn</option>
+      <option value="15">15 Minuten vorher</option>
+      <option value="30">30 Minuten vorher</option>
+      <option value="60">1 Stunde vorher</option>
+      <option value="120">2 Stunden vorher</option>
+      <option value="1440">1 Tag vorher</option>
+      <option value="2880">2 Tage vorher</option>
+      <option value="10080">1 Woche vorher</option>
+    </select>
+
+    <label class="field-label">Wiederholen</label>
+    <select id="eRepeat">
+      <option value="">Nie</option>
+      <option value="weekly">Wöchentlich</option>
+      <option value="biweekly">Alle 2 Wochen</option>
+      <option value="monthly">Monatlich</option>
+      <option value="yearly">Jährlich (z. B. Geburtstag)</option>
+    </select>
+
+    <div class="sheet-footer">
+      <button type="button" class="danger-btn" id="btnEventDelete">Löschen</button>
+    </div>
+  </div>
+</section>
+
+<!-- Auswahl: Was anlegen? -->
+<section class="sheet hidden" id="addChooser" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span></span><strong id="addChooserTitle">Neu anlegen</strong>
+    <button class="text-btn" data-close>Abbrechen</button>
+  </div>
+  <div class="sheet-body">
+    <button class="option" data-add="todo">✓ ToDo</button>
+    <button class="option" data-add="termin">📅 Termin</button>
+    <button class="option" data-add="urlaub">🏖️ Urlaub</button>
+  </div>
+</section>
+
 <!-- Menü -->
 <section class="sheet hidden" id="menuSheet" role="dialog" aria-modal="true">
   <div class="sheet-handle"></div>
@@ -142,6 +221,14 @@
     <h3>Gruppen</h3>
     <div id="groupList" class="group-list"></div>
     <button class="small-btn wide" id="btnNewGroup">+ Neue Gruppe</button>
+
+    <h3>Kalender</h3>
+    <label class="check-row"><input type="checkbox" id="optHolidays"> Feiertage Berlin anzeigen</label>
+    <label class="check-row"><input type="checkbox" id="optSchool"> Schulferien Berlin anzeigen</label>
+    <p class="muted" id="schoolState"></p>
+    <button class="small-btn wide" id="btnSchoolUpdate">↻ Schulferien jetzt aktualisieren</button>
+    <button class="small-btn wide" id="btnNewEvent">📅 Neuer Termin</button>
+    <button class="small-btn wide" id="btnNewVacation">🏖️ Neuer Urlaub</button>
 
     <h3>Erinnerungen</h3>
     <p class="muted" id="notifState"></p>
@@ -166,7 +253,7 @@
       <b>15:00</b> oder <b>15 uhr</b> → Uhrzeit (mit Erinnerung)<br>
       Beispiel: <i>Milch kaufen #Einkauf !2 morgen 17:30</i>
     </p>
-    <p class="muted small">Version 1.2 (mit Kalender)</p>
+    <p class="muted small">Version 1.3 (Termine, Urlaub, Feiertage &amp; Schulferien Berlin)<br>Schulferien-Daten: OpenHolidays API (openholidaysapi.org)</p>
   </div>
 </section>
 
@@ -218,6 +305,6 @@
 <div class="toast hidden" id="toast"><span id="toastText"></span><button id="toastAction" class="text-btn"></button></div>
 <div class="banner hidden" id="banner"></div>
 
-<script src="app.js?v=1.2"></script>
+<script src="app.js?v=1.3"></script>
 </body>
 </html>
