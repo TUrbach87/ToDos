@@ -1,12 +1,17 @@
 // Service Worker: macht die App offline nutzbar und öffnet sie beim Tippen auf eine Erinnerung.
-const CACHE = 'todos-v2';
+// Bei jedem Update: CACHE-Nummer erhöhen und in index.html die ?v=… bei app.js und styles.css anpassen.
+const CACHE = 'todos-v3';
 const FILES = [
-  './', './index.html', './styles.css', './app.js', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=1.2', './app.js?v=1.2', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(
+    caches.open(CACHE)
+      .then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' }))))
+      .then(() => self.skipWaiting())
+  );
 });
 
 self.addEventListener('activate', e => {
@@ -17,17 +22,20 @@ self.addEventListener('activate', e => {
   );
 });
 
-// Erst Netz (damit Updates ankommen), sonst Cache (offline)
+// Erst Netz (immer beim Server nachfragen, damit Updates sofort ankommen), sonst Cache (offline)
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
+  const req = e.request;
+  if (req.method !== 'GET' || new URL(req.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' })
       .then(res => {
-        const copy = res.clone();
-        caches.open(CACHE).then(c => c.put(e.request, copy)).catch(() => {});
+        if (res.ok) {
+          const copy = res.clone();
+          caches.open(CACHE).then(c => c.put(req, copy)).catch(() => {});
+        }
         return res;
       })
-      .catch(() => caches.match(e.request, { ignoreSearch: true }))
+      .catch(() => caches.match(req).then(r => r || caches.match(req, { ignoreSearch: true })))
   );
 });
 
