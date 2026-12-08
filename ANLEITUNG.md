@@ -11,7 +11,10 @@
 - **📷 Foto-ToDo**: Foto aufnehmen, und daraus wird sofort ein ToDo.
 - **ToDo antippen** zum Bearbeiten: Notizen, Gruppe, Priorität, Termin, Erinnerung (bis 1 Woche vorher), Wiederholung, Unteraufgaben und mehrere Fotos.
 - **Kreis antippen** zum Abhaken (mit „Rückgängig“). Wiederkehrende ToDos springen dabei auf den nächsten Termin.
-- **Ansichten**: Alle / Heute (mit Überfälligen) / Anstehend / Erledigt.
+- **Ansichten**: Alle / Heute (mit Überfälligen) / Anstehend / Kalender / Erledigt.
+- **📅 Kalender**: Monatsübersicht mit farbigen Punkten (Farbe der Gruppe, rot = hohe Priorität).
+  Tag antippen → ToDos dieses Tages. Was du dann unten eintippst, landet automatisch an diesem Tag.
+  Wiederkehrende ToDos erscheinen blass auch an ihren künftigen Terminen. Monat wechseln mit ‹ › oder durch Wischen.
 - **Gruppen-Leiste** zum Filtern; ⇅ zum Sortieren (Priorität, Termin, Neueste, A–Z, Gruppe); 🔍 Suche.
 - **☰ Menü**: Gruppen verwalten (Name, Symbol, Farbe, Reihenfolge), Benachrichtigungen, Sicherung speichern und wiederherstellen.
 

@@ -250,13 +250,14 @@ function visibleTodos() {
       case 'today': return !t.done && t.due && t.due <= today;
       case 'upcoming': return !t.done && t.due && t.due > today;
       case 'done': return t.done;
+      case 'calendar': return true;
       default: return !t.done;
     }
   });
 }
 
 // ---------- Anzeige ----------
-const VIEW_TITLES = { all: 'Alle ToDos', today: 'Heute', upcoming: 'Anstehend', done: 'Erledigt' };
+const VIEW_TITLES = { all: 'Alle ToDos', today: 'Heute', upcoming: 'Anstehend', calendar: 'Kalender', done: 'Erledigt' };
 const EMPTY_TEXTS = {
   all: 'Noch keine ToDos.<br>Tippe unten etwas ein!',
   today: 'Für heute ist nichts geplant. 🎉',
@@ -273,6 +274,11 @@ function render() {
   const list = visibleTodos();
   const el = $('list');
   el.innerHTML = '';
+  if (settings.view === 'calendar') {
+    $('empty').classList.add('hidden');
+    renderCalendar(el, list);
+    return;
+  }
   $('empty').classList.toggle('hidden', list.length > 0);
   $('emptyText').innerHTML = $('searchInput').value.trim() ? 'Nichts gefunden.' : EMPTY_TEXTS[settings.view];
 
@@ -311,6 +317,139 @@ function render() {
     s.items.forEach(t => el.appendChild(renderItem(t)));
   }
 }
+
+// ---------- Kalender ----------
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+let calMonth = todayStr().slice(0, 7);   // 'YYYY-MM'
+let calSel = todayStr();
+
+// Alle Termine eines ToDos im Zeitraum (bei Wiederholungen auch die künftigen)
+function occurrences(t, from, to) {
+  if (!t.due) return [];
+  if (!t.repeat || t.done) return t.due >= from && t.due <= to ? [t.due] : [];
+  const out = [];
+  let d = t.due, guard = 0;
+  while (d <= to && guard++ < 500) {
+    if (d >= from) out.push(d);
+    d = nextDate(d, t.repeat);
+  }
+  return out;
+}
+
+function renderCalendar(el, list) {
+  const [y, m] = calMonth.split('-').map(Number);
+  const first = new Date(y, m - 1, 1);
+  const offset = (first.getDay() + 6) % 7;               // Montag = 0
+  const start = new Date(y, m - 1, 1 - offset);
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const weeks = Math.ceil((offset + daysInMonth) / 7);
+  const from = dateStr(start);
+  const to = addDays(from, weeks * 7 - 1);
+  const today = todayStr();
+
+  // Termine je Tag sammeln
+  const byDay = {};
+  for (const t of list) {
+    for (const d of occurrences(t, from, to)) {
+      (byDay[d] ||= []).push({ t, projected: d !== t.due });
+    }
+  }
+
+  const cal = document.createElement('div');
+  cal.className = 'cal';
+  let html = `<div class="cal-head">
+      <button class="icon-btn" data-cal="-1" aria-label="Voriger Monat">‹</button>
+      <div class="cal-nav"><strong>${MONTHS[m - 1]} ${y}</strong></div>
+      <div class="cal-nav">
+        <button class="small-btn" data-cal="today">Heute</button>
+        <button class="icon-btn" data-cal="1" aria-label="Nächster Monat">›</button>
+      </div>
+    </div><div class="cal-grid">`;
+  html += ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(w => `<div class="cal-wd">${w}</div>`).join('');
+  for (let i = 0; i < weeks * 7; i++) {
+    const ds = addDays(from, i);
+    const d = parseDate(ds);
+    const entries = byDay[ds] || [];
+    const late = ds < today && entries.some(e => !e.t.done && !e.projected);
+    const cls = ['cal-day',
+      ds.slice(0, 7) !== calMonth ? 'other' : '',
+      d.getDay() === 0 || d.getDay() === 6 ? 'weekend' : '',
+      ds === today ? 'today' : '', ds === calSel ? 'sel' : '', late ? 'late' : ''].join(' ');
+    const dots = entries.slice(0, 4).map(e => {
+      const g = groupById(e.t.groupId);
+      const color = e.t.priority === 3 ? 'var(--p3)' : g ? g.color : 'var(--muted)';
+      return `<i style="background:${color}" class="${e.t.done || e.projected ? 'faded' : ''}"></i>`;
+    }).join('') + (entries.length > 4 ? `<em class="more">+${entries.length - 4}</em>` : '');
+    html += `<button class="${cls}" data-day="${ds}"><span class="num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
+  }
+  html += '</div>';
+  cal.innerHTML = html;
+  el.appendChild(cal);
+
+  // Liste für den gewählten Tag
+  const head = document.createElement('div');
+  head.className = 'day-head';
+  const dayEntries = (byDay[calSel] || occurrencesForDay(list, calSel))
+    .sort((a, b) => a.t.done - b.t.done || (a.t.time || '99').localeCompare(b.t.time || '99') || b.t.priority - a.t.priority);
+  const sd = parseDate(calSel);
+  head.innerHTML = `<div class="section-title">${dateLabel(calSel)}${dayDiff(calSel) >= -1 && dayDiff(calSel) <= 2 ? ` · ${WD_SHORT[sd.getDay()]}, ${pad(sd.getDate())}.${pad(sd.getMonth() + 1)}.` : ''} (${dayEntries.length})</div>
+    <button class="small-btn" id="btnAddForDay">＋ ToDo</button>`;
+  el.appendChild(head);
+  head.querySelector('#btnAddForDay').addEventListener('click', () => openEditor(null, calSel));
+
+  if (!dayEntries.length) {
+    const p = document.createElement('div');
+    p.className = 'day-empty';
+    p.textContent = 'Keine ToDos an diesem Tag. Unten eintippen, um eins für diesen Tag anzulegen.';
+    el.appendChild(p);
+  }
+  for (const e of dayEntries) {
+    if (e.projected) {
+      const item = renderItem({ ...e.t, due: calSel, subtasks: e.t.subtasks.map(s => ({ ...s, done: false })) });
+      item.classList.add('projected');
+      item.querySelector('.check').style.visibility = 'hidden';
+      el.appendChild(item);
+    } else el.appendChild(renderItem(e.t));
+  }
+}
+function occurrencesForDay(list, ds) {
+  const out = [];
+  for (const t of list) for (const d of occurrences(t, ds, ds)) out.push({ t, projected: d !== t.due });
+  return out;
+}
+
+$('list').addEventListener('click', e => {
+  const nav = e.target.closest('[data-cal]');
+  const day = e.target.closest('[data-day]');
+  if (nav) {
+    if (nav.dataset.cal === 'today') { calSel = todayStr(); calMonth = calSel.slice(0, 7); }
+    else shiftMonth(+nav.dataset.cal);
+    render();
+  } else if (day) {
+    calSel = day.dataset.day;
+    if (calSel.slice(0, 7) !== calMonth) calMonth = calSel.slice(0, 7);
+    render();
+  }
+});
+function shiftMonth(n) {
+  const [y, m] = calMonth.split('-').map(Number);
+  const d = new Date(y, m - 1 + n, 1);
+  calMonth = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  // Auswahl in den neuen Monat legen (heute, falls dieser Monat, sonst der 1.)
+  calSel = todayStr().startsWith(calMonth) ? todayStr() : calMonth + '-01';
+}
+// Wischen im Kalender wechselt den Monat
+let touchX = null, touchY = null;
+$('list').addEventListener('touchstart', e => {
+  if (settings.view !== 'calendar' || !e.target.closest('.cal')) return;
+  touchX = e.touches[0].clientX; touchY = e.touches[0].clientY;
+}, { passive: true });
+$('list').addEventListener('touchend', e => {
+  if (touchX == null) return;
+  const dx = e.changedTouches[0].clientX - touchX, dy = e.changedTouches[0].clientY - touchY;
+  touchX = null;
+  if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) { shiftMonth(dx < 0 ? 1 : -1); render(); }
+});
 
 function renderGroupChips() {
   const wrap = $('groupChips');
@@ -434,6 +573,7 @@ async function quickAdd(photoFile) {
   if (p.group) groupId = (await findOrCreateGroup(p.group)).id;
   let due = p.due;
   if (!due && settings.view === 'today') due = todayStr();
+  if (!due && settings.view === 'calendar') due = calSel;
   const photos = photoFile ? [await storePhoto(photoFile)] : [];
   const t = await addTodo({
     title: p.title, priority: p.priority, groupId, due, time: p.time,
@@ -479,11 +619,12 @@ let draft = null;        // Arbeitskopie
 let draftIsNew = false;
 let draftAddedPhotos = [];
 
-function openEditor(id) {
+function openEditor(id, presetDue) {
   const t = id ? todos.find(x => x.id === id) : null;
   if (id && !t) return;
   draftIsNew = !t;
   draft = t ? structuredClone(t) : normalize({ id: uid(), groupId: settings.group || '' });
+  if (!t && presetDue) { draft.due = presetDue; draft.remind = 0; }
   draftAddedPhotos = [];
   $('sheetTitle').textContent = draftIsNew ? 'Neues ToDo' : 'ToDo bearbeiten';
   $('btnDelete').classList.toggle('hidden', draftIsNew);
