@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>Meine ToDos</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-row">
+    <h1 id="viewTitle">Alle ToDos</h1>
+    <div class="topbar-actions">
+      <button class="icon-btn" id="btnSearch" aria-label="Suchen">🔍</button>
+      <button class="icon-btn" id="btnSort" aria-label="Sortieren">⇅</button>
+      <button class="icon-btn" id="btnMenu" aria-label="Menü">☰</button>
+    </div>
+  </div>
+  <input id="searchInput" class="search hidden" type="search" placeholder="ToDos durchsuchen …">
+  <nav class="views" id="views">
+    <button data-view="all" class="active">Alle</button>
+    <button data-view="today">Heute</button>
+    <button data-view="upcoming">Anstehend</button>
+    <button data-view="done">Erledigt</button>
+  </nav>
+  <div class="groups" id="groupChips"></div>
+</header>
+
+<main id="list" class="list"></main>
+
+<div class="empty hidden" id="empty">
+  <div class="empty-icon">✓</div>
+  <p id="emptyText">Nichts zu tun!</p>
+</div>
+
+<!-- Schnelleingabe -->
+<form class="quickadd" id="quickAdd" autocomplete="off">
+  <button type="button" class="icon-btn" id="btnMic" aria-label="Spracheingabe">🎤</button>
+  <input id="quickInput" type="text" placeholder="Neues ToDo … (#Gruppe !1 morgen 15:00)" enterkeyhint="done">
+  <button type="button" class="icon-btn" id="btnQuickPhoto" aria-label="Foto">📷</button>
+  <button type="submit" class="add-btn" aria-label="Hinzufügen">＋</button>
+</form>
+<input type="file" id="quickPhotoInput" accept="image/*" class="hidden">
+
+<!-- Detail-Dialog -->
+<div class="sheet-backdrop hidden" id="sheetBackdrop"></div>
+<section class="sheet hidden" id="sheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <button class="text-btn" id="btnSheetCancel">Abbrechen</button>
+    <strong id="sheetTitle">ToDo</strong>
+    <button class="text-btn primary" id="btnSheetSave">Speichern</button>
+  </div>
+  <div class="sheet-body">
+    <input id="fTitle" class="f-title" type="text" placeholder="Was ist zu tun?">
+    <textarea id="fNotes" rows="3" placeholder="Notizen …"></textarea>
+
+    <label class="field-label">Gruppe</label>
+    <div class="row">
+      <select id="fGroup"></select>
+      <button type="button" class="small-btn" id="btnNewGroupInline">+ Neue</button>
+    </div>
+
+    <label class="field-label">Priorität</label>
+    <div class="seg" id="fPriority">
+      <button type="button" data-p="0">Keine</button>
+      <button type="button" data-p="1" class="p1">Niedrig</button>
+      <button type="button" data-p="2" class="p2">Mittel</button>
+      <button type="button" data-p="3" class="p3">Hoch</button>
+    </div>
+
+    <label class="field-label">Termin</label>
+    <div class="row">
+      <input id="fDate" type="date">
+      <input id="fTime" type="time">
+      <button type="button" class="small-btn" id="btnClearDate">✕</button>
+    </div>
+    <div class="row quick-dates">
+      <button type="button" class="chip" data-qd="0">Heute</button>
+      <button type="button" class="chip" data-qd="1">Morgen</button>
+      <button type="button" class="chip" data-qd="7">In 1 Woche</button>
+    </div>
+
+    <label class="field-label">Erinnerung</label>
+    <select id="fRemind">
+      <option value="-1">Keine Erinnerung</option>
+      <option value="0">Zum Termin</option>
+      <option value="5">5 Minuten vorher</option>
+      <option value="15">15 Minuten vorher</option>
+      <option value="30">30 Minuten vorher</option>
+      <option value="60">1 Stunde vorher</option>
+      <option value="120">2 Stunden vorher</option>
+      <option value="1440">1 Tag vorher</option>
+      <option value="2880">2 Tage vorher</option>
+      <option value="10080">1 Woche vorher</option>
+    </select>
+
+    <label class="field-label">Wiederholen</label>
+    <select id="fRepeat">
+      <option value="">Nie</option>
+      <option value="daily">Täglich</option>
+      <option value="weekdays">Werktags (Mo–Fr)</option>
+      <option value="weekly">Wöchentlich</option>
+      <option value="biweekly">Alle 2 Wochen</option>
+      <option value="monthly">Monatlich</option>
+      <option value="yearly">Jährlich</option>
+    </select>
+
+    <label class="field-label">Unteraufgaben <span id="subProgress" class="muted"></span></label>
+    <div id="fSubtasks" class="subtasks"></div>
+    <div class="row">
+      <input id="fNewSub" type="text" placeholder="Unteraufgabe hinzufügen …" enterkeyhint="done">
+      <button type="button" class="small-btn" id="btnAddSub">+</button>
+    </div>
+
+    <label class="field-label">Fotos</label>
+    <div id="fPhotos" class="photos"></div>
+    <div class="row">
+      <button type="button" class="small-btn wide" id="btnAddPhoto">📷 Foto hinzufügen</button>
+    </div>
+    <input type="file" id="photoInput" accept="image/*" multiple class="hidden">
+
+    <div class="sheet-footer">
+      <button type="button" class="danger-btn" id="btnDelete">ToDo löschen</button>
+    </div>
+  </div>
+</section>
+
+<!-- Menü -->
+<section class="sheet hidden" id="menuSheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span></span><strong>Menü</strong>
+    <button class="text-btn primary" data-close>Fertig</button>
+  </div>
+  <div class="sheet-body">
+    <h3>Gruppen</h3>
+    <div id="groupList" class="group-list"></div>
+    <button class="small-btn wide" id="btnNewGroup">+ Neue Gruppe</button>
+
+    <h3>Erinnerungen</h3>
+    <p class="muted" id="notifState"></p>
+    <button class="small-btn wide" id="btnNotif">Benachrichtigungen erlauben</button>
+    <button class="small-btn wide" id="btnTestNotif">Test-Benachrichtigung</button>
+
+    <h3>Datensicherung</h3>
+    <p class="muted">Sichert alle ToDos samt Fotos in eine Datei. Mit „Wiederherstellen" holst du sie zurück, z.&nbsp;B. auf einem neuen Handy.</p>
+    <button class="small-btn wide" id="btnExport">⬇ Sicherung speichern</button>
+    <button class="small-btn wide" id="btnImport">⬆ Sicherung wiederherstellen</button>
+    <input type="file" id="importInput" accept=".json,application/json" class="hidden">
+    <p class="muted" id="lastBackup"></p>
+
+    <h3>Erledigte</h3>
+    <button class="small-btn wide" id="btnClearDone">Alle erledigten ToDos löschen</button>
+
+    <h3>Tipps zur Schnelleingabe</h3>
+    <p class="muted">
+      <b>#Einkauf</b> → Gruppe „Einkauf"<br>
+      <b>!1</b> / <b>!2</b> / <b>!3</b> → Priorität niedrig / mittel / hoch<br>
+      <b>heute</b>, <b>morgen</b>, <b>übermorgen</b>, <b>montag</b> … <b>sonntag</b>, <b>24.12.</b> → Datum<br>
+      <b>15:00</b> oder <b>15 uhr</b> → Uhrzeit (mit Erinnerung)<br>
+      Beispiel: <i>Milch kaufen #Einkauf !2 morgen 17:30</i>
+    </p>
+    <p class="muted small">Version 1.0</p>
+  </div>
+</section>
+
+<!-- Sortierung -->
+<section class="sheet hidden" id="sortSheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span></span><strong>Sortieren nach</strong>
+    <button class="text-btn primary" data-close>Fertig</button>
+  </div>
+  <div class="sheet-body" id="sortOptions">
+    <button class="option" data-sort="priority">Priorität (hoch zuerst)</button>
+    <button class="option" data-sort="date">Termin (früheste zuerst)</button>
+    <button class="option" data-sort="created">Neueste zuerst</button>
+    <button class="option" data-sort="alpha">Alphabetisch</button>
+    <button class="option" data-sort="group">Nach Gruppe</button>
+  </div>
+</section>
+
+<!-- Foto-Vollbild -->
+<div class="viewer hidden" id="viewer">
+  <img id="viewerImg" alt="Foto">
+  <div class="viewer-actions">
+    <button class="text-btn" id="btnViewerDelete">🗑 Löschen</button>
+    <button class="text-btn" id="btnViewerClose">Schließen ✕</button>
+  </div>
+</div>
+
+<!-- Gruppen-Dialog -->
+<section class="sheet hidden" id="groupSheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <button class="text-btn" data-close>Abbrechen</button>
+    <strong id="groupSheetTitle">Gruppe</strong>
+    <button class="text-btn primary" id="btnGroupSave">Speichern</button>
+  </div>
+  <div class="sheet-body">
+    <input id="gName" class="f-title" type="text" placeholder="Name der Gruppe">
+    <label class="field-label">Symbol</label>
+    <div class="emoji-pick" id="gEmoji"></div>
+    <label class="field-label">Farbe</label>
+    <div class="color-pick" id="gColor"></div>
+    <div class="sheet-footer">
+      <button type="button" class="danger-btn" id="btnGroupDelete">Gruppe löschen</button>
+    </div>
+  </div>
+</section>
+
+<div class="toast hidden" id="toast"><span id="toastText"></span><button id="toastAction" class="text-btn"></button></div>
+<div class="banner hidden" id="banner"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
