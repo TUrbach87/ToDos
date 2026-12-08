@@ -43,10 +43,42 @@ let todos = [];
 let groups = [];
 let events = [];   // Termine & Urlaube
 const settings = Object.assign(
-  { view: 'all', sort: 'priority', group: '', lastBackup: 0, backupHint: 0, showHolidays: true, showSchool: true },
+  { view: 'all', sort: 'priority', group: '', lastBackup: 0, backupHint: 0, showHolidays: true, showSchool: true,
+    theme: 'auto', accent: '#2563eb' },
   JSON.parse(localStorage.getItem('todo-settings') || '{}')
 );
 const saveSettings = () => localStorage.setItem('todo-settings', JSON.stringify(settings));
+
+// ---------- Design & Farben ----------
+const PALETTE = ['#2563eb', '#0284c7', '#0891b2', '#0d9488', '#16a34a', '#65a30d', '#ca8a04', '#f59e0b',
+  '#ea580c', '#dc2626', '#e11d48', '#db2777', '#c026d3', '#9333ea', '#4f46e5', '#64748b', '#78716c', '#1f2937'];
+const DEFAULT_CAL = { urlaub: '#0891b2', termin: '#9333ea', holiday: '#dc2626', school: '#f59e0b' };
+settings.calColors = Object.assign({}, DEFAULT_CAL, settings.calColors || {});
+const darkMQ = matchMedia('(prefers-color-scheme: dark)');
+function applyDesign() {
+  const root = document.documentElement;
+  const dark = settings.theme === 'dark' || (settings.theme === 'auto' && darkMQ.matches);
+  root.classList.toggle('dark', dark);
+  root.style.setProperty('--accent', settings.accent);
+  for (const [k, c] of Object.entries(settings.calColors)) root.style.setProperty('--c-' + k, c);
+  document.querySelector('meta[name="theme-color"]').content = dark ? '#0f1115' : settings.accent;
+}
+darkMQ.addEventListener('change', () => { if (settings.theme === 'auto') applyDesign(); });
+applyDesign();
+const evColor = ev => ev.color || settings.calColors[ev.type] || DEFAULT_CAL.termin;
+
+// Farbauswahl (optional mit „Standard")
+function colorPicker(el, value, onPick, withDefault) {
+  const dot = typeof withDefault === 'string' ? `<span style="color:${withDefault}">●</span> ` : '';
+  el.innerHTML = (withDefault ? `<button type="button" class="default ${!value ? 'active' : ''}" data-c="">${dot}Standard</button>` : '') +
+    PALETTE.map(c => `<button type="button" class="${c === value ? 'active' : ''}" data-c="${c}" style="background:${c}" aria-label="Farbe"></button>`).join('');
+  el.onclick = e => {
+    const b = e.target.closest('[data-c]');
+    if (!b) return;
+    onPick(b.dataset.c);
+    colorPicker(el, b.dataset.c, onPick, withDefault);
+  };
+}
 
 const $ = id => document.getElementById(id);
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
@@ -436,9 +468,8 @@ const fmtDate = s => { const d = parseDate(s); return `${pad(d.getDate())}.${pad
 const fmtShort = s => { const d = parseDate(s); return `${pad(d.getDate())}.${pad(d.getMonth() + 1)}.`; };
 
 // ---------- Termine & Urlaube ----------
-const EVENT_COLORS = { termin: '#9333ea', urlaub: '#0891b2' };
 function normalizeEvent(e) {
-  const ev = Object.assign({ type: 'termin', title: '', start: todayStr(), end: null, allDay: false, time: null, endTime: null,
+  const ev = Object.assign({ type: 'termin', title: '', color: '', start: todayStr(), end: null, allDay: false, time: null, endTime: null,
     location: '', notes: '', remind: -1, repeat: '', notifiedFor: 0, createdAt: Date.now() }, e);
   if (!ev.end || ev.end < ev.start) ev.end = ev.start;
   if (ev.type === 'urlaub') ev.allDay = true;
@@ -499,7 +530,8 @@ function renderEvent(o) {
   const ev = o.ev;
   const div = document.createElement('div');
   div.className = `item event ${ev.type}`;
-  div.style.borderLeftColor = EVENT_COLORS[ev.type];
+  div.style.borderLeftColor = evColor(ev);
+  div.style.setProperty('--evc', evColor(ev));
   const meta = [`<span class="badge">🕒 ${esc(eventTimeLabel(o))}</span>`];
   if (ev.location) meta.push(`<span class="badge">📍 ${esc(ev.location)}</span>`);
   if (ev.repeat) meta.push(`<span class="badge">🔁 ${REPEAT_NAMES[ev.repeat]}</span>`);
@@ -553,6 +585,7 @@ function openEventEditor(id, type = 'termin', presetDate) {
 function updateEventForm() {
   const t = evDraft.type;
   document.querySelectorAll('#eType button').forEach(b => b.classList.toggle('active', b.dataset.t === t));
+  colorPicker($('eColor'), evDraft.color, c => { evDraft.color = c; }, settings.calColors[t]);
   $('eventSheetTitle').textContent = (evIsNew ? 'Neuer ' : '') + (t === 'urlaub' ? 'Urlaub' : 'Termin');
   $('eTitle').placeholder = t === 'urlaub' ? 'z. B. Sommerurlaub Ostsee' : 'z. B. Zahnarzt';
   $('eAllDayRow').classList.toggle('hidden', t === 'urlaub');
@@ -715,19 +748,20 @@ function renderCalendar(el, list) {
       ds === today ? 'today' : '', ds === calSel ? 'sel' : '', late ? 'late' : '',
       hol ? 'holiday' : '', schoolOn(ds) ? 'school' : '', evs.some(o => o.ev.type === 'urlaub') ? 'vacation' : ''].join(' ');
     const marks = [
-      ...evs.filter(o => o.ev.type === 'termin').map(o => `<i class="ev" style="background:${EVENT_COLORS.termin}"></i>`),
+      ...evs.filter(o => o.ev.type === 'termin').map(o => `<i class="ev" style="background:${evColor(o.ev)}"></i>`),
       ...entries.map(e => {
         const g = groupById(e.t.groupId);
         const color = e.t.priority === 3 ? 'var(--p3)' : g ? g.color : 'var(--muted)';
         return `<i style="background:${color}" class="${e.t.done || e.projected ? 'faded' : ''}"></i>`;
       })];
     const dots = marks.slice(0, 4).join('') + (marks.length > 4 ? `<em class="more">+${marks.length - 4}</em>` : '');
-    html += `<button class="${cls}" data-day="${ds}" ${hol ? `title="${esc(hol)}"` : ''}><span class="num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
+    const vac = evs.find(o => o.ev.type === 'urlaub');
+    html += `<button class="${cls}" data-day="${ds}" ${hol ? `title="${esc(hol)}"` : ''} ${vac ? `style="--vac:${evColor(vac.ev)}"` : ''}><span class="num">${d.getDate()}</span><span class="cal-dots">${dots}</span></button>`;
   }
   html += '</div><div class="cal-legend">';
-  if (settings.showHolidays) html += '<span><b style="background:var(--p3)"></b>Feiertag</span>';
-  if (settings.showSchool) html += '<span><b style="background:rgba(245,158,11,.45)"></b>Schulferien</span>';
-  html += `<span><b style="background:rgba(8,145,178,.55)"></b>Urlaub</span><span><b style="background:${EVENT_COLORS.termin};width:8px;height:8px"></b>Termin</span></div>`;
+  if (settings.showHolidays) html += '<span><b style="background:var(--c-holiday)"></b>Feiertag</span>';
+  if (settings.showSchool) html += '<span><b style="background:color-mix(in srgb, var(--c-school) 55%, transparent)"></b>Schulferien</span>';
+  html += `<span><b style="background:color-mix(in srgb, var(--c-urlaub) 65%, transparent)"></b>Urlaub</span><span><b style="background:var(--c-termin);width:8px;height:8px"></b>Termin</span></div>`;
   cal.innerHTML = html;
   el.appendChild(cal);
 
@@ -943,6 +977,7 @@ async function quickAdd(photoFile) {
 const sheetStack = [];
 function openSheet(el) {
   sheetStack.push(el);
+  el.style.zIndex = 50 + sheetStack.length;   // zuletzt geöffnetes Fenster liegt oben
   el.classList.remove('hidden');
   $('sheetBackdrop').classList.remove('hidden');
   history.pushState({ sheet: sheetStack.length }, '');
@@ -1137,7 +1172,7 @@ function openGroupEditor(id) {
 }
 function renderGroupPickers() {
   $('gEmoji').innerHTML = EMOJIS.map(e => `<button type="button" class="${e === editGroup.emoji ? 'active' : ''}" data-e="${e}">${e}</button>`).join('');
-  $('gColor').innerHTML = COLORS.map(c => `<button type="button" class="${c === editGroup.color ? 'active' : ''}" data-c="${c}" style="background:${c}" aria-label="Farbe"></button>`).join('');
+  $('gColor').innerHTML = PALETTE.map(c => `<button type="button" class="${c === editGroup.color ? 'active' : ''}" data-c="${c}" style="background:${c}" aria-label="Farbe"></button>`).join('');
 }
 $('gEmoji').addEventListener('click', e => { const b = e.target.closest('[data-e]'); if (b) { editGroup.emoji = b.dataset.e; renderGroupPickers(); } });
 $('gColor').addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (b) { editGroup.color = b.dataset.c; renderGroupPickers(); } });
@@ -1403,6 +1438,50 @@ $('btnSchoolUpdate').addEventListener('click', async () => {
   $('btnSchoolUpdate').textContent = '↻ Schulferien jetzt aktualisieren';
   updateSchoolState(); render();
 });
+// Design & Farben
+const CAL_LABELS = { urlaub: '🏖️ Urlaub', termin: '📅 Termine', holiday: '🎉 Feiertage', school: '🏫 Schulferien' };
+function renderDesign() {
+  document.querySelectorAll('#dTheme button').forEach(b => b.classList.toggle('active', b.dataset.theme === settings.theme));
+  colorPicker($('dAccent'), settings.accent, c => { settings.accent = c; designChanged(); });
+  const wrap = $('dCalColors');
+  wrap.innerHTML = Object.keys(CAL_LABELS).map(k => `
+    <div class="design-row"><span class="lbl"><span class="swatch" style="background:${settings.calColors[k]}"></span>${CAL_LABELS[k]}</span></div>
+    <div class="color-pick compact" data-cal-color="${k}"></div>`).join('');
+  wrap.querySelectorAll('[data-cal-color]').forEach(el => {
+    const k = el.dataset.calColor;
+    colorPicker(el, settings.calColors[k], c => {
+      settings.calColors[k] = c;
+      el.previousElementSibling.querySelector('.swatch').style.background = c;
+      designChanged();
+    });
+  });
+  renderDesignPreview();
+}
+function renderDesignPreview() {
+  $('dPreview').innerHTML = `
+    <div style="background:color-mix(in srgb, var(--c-urlaub) calc(var(--tint) + 14%), transparent)">Urlaub</div>
+    <div style="background:var(--bg)"><span style="color:var(--c-termin)">■</span> Termin</div>
+    <div style="background:var(--bg);color:var(--c-holiday);font-weight:800">Feiertag</div>
+    <div style="background:color-mix(in srgb, var(--c-school) var(--tint), transparent)">Ferien</div>`;
+}
+function designChanged() {
+  saveSettings(); applyDesign(); render(); renderDesignPreview();
+}
+$('btnDesign').addEventListener('click', () => { renderDesign(); openSheet($('designSheet')); });
+$('dTheme').addEventListener('click', e => {
+  const b = e.target.closest('[data-theme]');
+  if (!b) return;
+  settings.theme = b.dataset.theme;
+  designChanged(); renderDesign();
+});
+$('btnDesignReset').addEventListener('click', () => {
+  settings.accent = '#2563eb';
+  settings.calColors = { ...DEFAULT_CAL };
+  settings.theme = 'auto';
+  designChanged(); renderDesign();
+  toast('Standardfarben wiederhergestellt');
+});
+
 $('btnNewEvent').addEventListener('click', () => closeSheet().then(() => openEventEditor(null, 'termin', todayStr())));
 $('btnNewVacation').addEventListener('click', () => closeSheet().then(() => openEventEditor(null, 'urlaub', todayStr())));
 $('btnNewGroup').addEventListener('click', () => openGroupEditor(null));

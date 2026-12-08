@@ -24,6 +24,9 @@
 - **🎉 Feiertage Berlin** (rot im Kalender) rechnet die App selbst aus – für jedes Jahr, auch offline.
 - **🏫 Schulferien Berlin** (orange hinterlegt): eingebaut bis Anfang 2029. Mit Internet holt die App sich
   alle 7 Tage automatisch neue Daten (Quelle: OpenHolidays API). Beides lässt sich im Menü ein-/ausschalten.
+- **🎨 Design & Farben** (Menü ☰): Erscheinungsbild automatisch / hell / dunkel, Hauptfarbe der App und
+  Kalenderfarben für Urlaub, Termine, Feiertage und Schulferien. Jeder einzelne Termin oder Urlaub kann beim
+  Bearbeiten unter „Farbe" zusätzlich eine eigene Farbe bekommen (z. B. eigener Urlaub grün, Urlaub Partner blau).
 - **☰ Menü**: Gruppen verwalten (Name, Symbol, Farbe, Reihenfolge), Benachrichtigungen, Sicherung speichern und wiederherstellen.
 
 ## Wichtig zu Erinnerungen (Web-App)

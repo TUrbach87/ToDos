@@ -5,27 +5,34 @@
   --muted: #6b7280;
   --line: #e5e7eb;
   --accent: #2563eb;
-  --accent-soft: #dbe6fd;
+  --accent-soft: color-mix(in srgb, var(--accent) 15%, var(--card));
   --p1: #16a34a;
   --p2: #f59e0b;
   --p3: #dc2626;
   --danger: #dc2626;
+  /* Kalenderfarben – im Menü „Design & Farben" einstellbar */
+  --c-urlaub: #0891b2;
+  --c-termin: #9333ea;
+  --c-holiday: #dc2626;
+  --c-school: #f59e0b;
+  --tint: 18%;
   --shadow: 0 1px 3px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.04);
   --radius: 14px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0f1115;
-    --card: #1a1d24;
-    --text: #eceef2;
-    --muted: #9aa1ad;
-    --line: #2a2e38;
-    --accent: #5b8def;
-    --accent-soft: #1f2b45;
-    --shadow: none;
-  }
+/* Dunkles Design (automatisch oder im Menü gewählt) */
+html.dark {
+  --bg: #0f1115;
+  --card: #1a1d24;
+  --text: #eceef2;
+  --muted: #9aa1ad;
+  --line: #2a2e38;
+  --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--card));
+  --tint: 28%;
+  --shadow: none;
+  color-scheme: dark;
 }
+html:not(.dark) { color-scheme: light; }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body { margin: 0; padding: 0; }
 body {
@@ -125,10 +132,10 @@ h1 { font-size: 26px; margin: 4px 0; }
 .cal-day.other { opacity: .35; }
 .cal-day.weekend .num { color: var(--muted); }
 .cal-day.today .num { background: var(--accent); color: #fff; font-weight: 700; }
-.cal-day.school { background: rgba(245, 158, 11, .16); }
-.cal-day.vacation { background: rgba(8, 145, 178, .28); }
-.cal-day.holiday .num { color: var(--p3); font-weight: 800; }
-.cal-day.today.holiday .num { color: #fff; background: var(--p3); }
+.cal-day.school { background: color-mix(in srgb, var(--c-school) var(--tint), transparent); }
+.cal-day.vacation { background: color-mix(in srgb, var(--vac, var(--c-urlaub)) calc(var(--tint) + 14%), transparent); }
+.cal-day.holiday .num { color: var(--c-holiday); font-weight: 800; }
+.cal-day.today.holiday .num { color: #fff; background: var(--c-holiday); }
 .cal-day.sel { box-shadow: inset 0 0 0 2px var(--accent); }
 .cal-day.sel .num { font-weight: 700; }
 .cal-dots { display: flex; gap: 2px; height: 7px; align-items: center; }
@@ -146,15 +153,25 @@ h1 { font-size: 26px; margin: 4px 0; }
 .cal-legend b { display: inline-block; width: 14px; height: 10px; border-radius: 3px; }
 .day-info { display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; }
 .info-line { border-radius: 12px; padding: 9px 12px; font-size: 14px; font-weight: 600; }
-.info-line.holiday { background: rgba(220, 38, 38, .12); color: var(--p3); }
-.info-line.school { background: rgba(245, 158, 11, .16); color: #b45309; }
-@media (prefers-color-scheme: dark) { .info-line.school { color: #fbbf24; } }
+.info-line.holiday { background: color-mix(in srgb, var(--c-holiday) var(--tint), transparent); color: color-mix(in srgb, var(--c-holiday) 75%, var(--text)); }
+.info-line.school { background: color-mix(in srgb, var(--c-school) var(--tint), transparent); color: color-mix(in srgb, var(--c-school) 60%, var(--text)); }
 .item.event .ev-icon { width: 26px; height: 26px; flex-shrink: 0; display: grid; place-items: center; font-size: 18px; }
-.item.event.urlaub { background: rgba(8, 145, 178, .12); }
+.item.event.urlaub { background: color-mix(in srgb, var(--evc) 14%, var(--card)); }
 .check-row { display: flex; align-items: center; gap: 10px; padding: 10px 2px; font-size: 16px; }
 .check-row input { width: 22px; height: 22px; accent-color: var(--accent); flex-shrink: 0; }
-#eType button.active[data-t="termin"] { color: #9333ea; }
-#eType button.active[data-t="urlaub"] { color: #0891b2; }
+#eType button.active[data-t="termin"] { color: var(--c-termin); }
+#eType button.active[data-t="urlaub"] { color: var(--c-urlaub); }
+
+/* Design & Farben */
+.design-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 14px 0 6px; }
+.design-row .lbl { font-weight: 600; display: flex; align-items: center; gap: 8px; }
+.design-row .swatch { width: 22px; height: 22px; border-radius: 6px; display: inline-block; border: 1px solid var(--line); }
+.color-pick.compact button { width: 32px; height: 32px; }
+.color-pick button { box-shadow: inset 0 0 0 1px rgba(127, 127, 127, .45); }
+.color-pick button.default { background: var(--bg) !important; border: 2px dashed var(--muted); font-size: 11px; color: var(--muted); width: auto; padding: 0 10px; border-radius: 16px; }
+.color-pick button.default.active { border-style: solid; border-color: var(--text); color: var(--text); }
+.preview-cal { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 10px; }
+.preview-cal div { border-radius: 10px; padding: 8px 4px; text-align: center; font-size: 12px; font-weight: 600; }
 
 /* Leer */
 .empty { text-align: center; color: var(--muted); margin-top: 18vh; }

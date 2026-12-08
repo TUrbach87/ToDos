@@ -8,7 +8,7 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
-<link rel="stylesheet" href="styles.css?v=1.3">
+<link rel="stylesheet" href="styles.css?v=1.4">
 </head>
 <body>
 <header class="topbar">
@@ -146,6 +146,9 @@
     </div>
     <input id="eTitle" class="f-title" type="text" placeholder="Titel (z. B. Zahnarzt)" style="margin-top:10px">
 
+    <label class="field-label">Farbe</label>
+    <div class="color-pick compact" id="eColor"></div>
+
     <label class="check-row" id="eAllDayRow"><input type="checkbox" id="eAllDay"> Ganztägig</label>
 
     <label class="field-label">Beginn</label>
@@ -196,6 +199,37 @@
   </div>
 </section>
 
+<!-- Design & Farben -->
+<section class="sheet hidden" id="designSheet" role="dialog" aria-modal="true">
+  <div class="sheet-handle"></div>
+  <div class="sheet-head">
+    <span></span><strong>Design &amp; Farben</strong>
+    <button class="text-btn primary" data-close>Fertig</button>
+  </div>
+  <div class="sheet-body">
+    <label class="field-label">Erscheinungsbild</label>
+    <div class="seg" id="dTheme">
+      <button type="button" data-theme="auto">Automatisch</button>
+      <button type="button" data-theme="light">☀️ Hell</button>
+      <button type="button" data-theme="dark">🌙 Dunkel</button>
+    </div>
+
+    <label class="field-label">Hauptfarbe der App</label>
+    <div class="color-pick compact" id="dAccent"></div>
+
+    <label class="field-label">Kalenderfarben</label>
+    <p class="muted">Gilt für alle Einträge. Einzelne Termine und Urlaube kannst du beim Bearbeiten zusätzlich anders einfärben.</p>
+    <div id="dCalColors"></div>
+
+    <label class="field-label">Vorschau</label>
+    <div class="preview-cal" id="dPreview"></div>
+
+    <div class="sheet-footer">
+      <button type="button" class="small-btn wide" id="btnDesignReset">↺ Standardfarben wiederherstellen</button>
+    </div>
+  </div>
+</section>
+
 <!-- Auswahl: Was anlegen? -->
 <section class="sheet hidden" id="addChooser" role="dialog" aria-modal="true">
   <div class="sheet-handle"></div>
@@ -221,6 +255,9 @@
     <h3>Gruppen</h3>
     <div id="groupList" class="group-list"></div>
     <button class="small-btn wide" id="btnNewGroup">+ Neue Gruppe</button>
+
+    <h3>Design</h3>
+    <button class="small-btn wide" id="btnDesign">🎨 Design &amp; Farben</button>
 
     <h3>Kalender</h3>
     <label class="check-row"><input type="checkbox" id="optHolidays"> Feiertage Berlin anzeigen</label>
@@ -253,7 +290,7 @@
       <b>15:00</b> oder <b>15 uhr</b> → Uhrzeit (mit Erinnerung)<br>
       Beispiel: <i>Milch kaufen #Einkauf !2 morgen 17:30</i>
     </p>
-    <p class="muted small">Version 1.3 (Termine, Urlaub, Feiertage &amp; Schulferien Berlin)<br>Schulferien-Daten: OpenHolidays API (openholidaysapi.org)</p>
+    <p class="muted small">Version 1.4 (Design &amp; Farben)<br>Schulferien-Daten: OpenHolidays API (openholidaysapi.org)</p>
   </div>
 </section>
 
@@ -305,6 +342,6 @@
 <div class="toast hidden" id="toast"><span id="toastText"></span><button id="toastAction" class="text-btn"></button></div>
 <div class="banner hidden" id="banner"></div>
 
-<script src="app.js?v=1.3"></script>
+<script src="app.js?v=1.4"></script>
 </body>
 </html>

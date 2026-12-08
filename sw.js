@@ -1,8 +1,8 @@
 // Service Worker: macht die App offline nutzbar und öffnet sie beim Tippen auf eine Erinnerung.
 // Bei jedem Update: CACHE-Nummer erhöhen und in index.html die ?v=… bei app.js und styles.css anpassen.
-const CACHE = 'todos-v4';
+const CACHE = 'todos-v5';
 const FILES = [
-  './', './index.html', './styles.css?v=1.3', './app.js?v=1.3', './manifest.webmanifest',
+  './', './index.html', './styles.css?v=1.4', './app.js?v=1.4', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];
 
